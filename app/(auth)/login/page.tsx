@@ -12,6 +12,7 @@ import {
   GoogleAuthProvider,
 } from "firebase/auth";
 import { auth } from "@/lib/firebase";
+import { createUserDocument } from "@/lib/firestore/user";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -54,7 +55,17 @@ export default function LoginPage() {
     setIsLoading(true);
     setError(null);
     try {
-      await signInWithEmailAndPassword(auth, values.email, values.password);
+      const { user } = await signInWithEmailAndPassword(
+        auth,
+        values.email,
+        values.password
+      );
+
+      // Create user document if it doesn't exist
+      await createUserDocument(user.uid, user.email, {
+        displayName: user.displayName || values.email.split("@")[0],
+        photoURL: user.photoURL,
+      });
       router.push("/");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
@@ -69,7 +80,14 @@ export default function LoginPage() {
     setError(null);
     try {
       const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
+      const { user } = await signInWithPopup(auth, provider);
+
+      // Create user document in Firestore if it doesn't exist (handles first-time login via Google)
+      await createUserDocument(user.uid, user.email, {
+        displayName: user.displayName,
+        photoURL: user.photoURL,
+      });
+
       router.push("/");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {

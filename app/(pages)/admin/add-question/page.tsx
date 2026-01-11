@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react"; // Added useEffect
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { type Subject } from "@/types/quiz.types";
+import { type Subject, SUBJECTS_DATA } from "@/types/quiz.types"; // Added SUBJECTS_DATA import
+import { useRouter } from "next/navigation";
+import { useAtomValue } from "jotai";
+import { userAtom, authInitializedAtom } from "@/store/atoms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,69 +33,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { toast } from "sonner"; // Assuming sonner is installed
 const showToast = (msg: string) => alert(msg);
 
-const SUBJECTS_DATA: Record<Subject, string[]> = {
-  "Rajasthan Geography": [
-    "भौतिक प्रदेश",
-    "जलवायु",
-    "वर्षा वितरण",
-    "अपवाह तंत्र (नदियाँ)",
-    "प्राकृतिक वनस्पति",
-    "कृषि",
-    "पशुपालन",
-    "दुग्ध विकास",
-    "जनसंख्या वितरण",
-    "जनसंख्या वृद्धि",
-    "साक्षरता",
-    "लिंगानुपात",
-    "जनजातियाँ",
-    "उद्योग",
-    "प्रमुख पर्यटन केंद्र",
-  ],
-  "Rajasthan History": [
-    "कालीबंगा सभ्यता",
-    "आहड़ सभ्यता",
-    "गणेश्वर सभ्यता",
-    "बैराठ सभ्यता",
-    "गुर्जर प्रतिहार वंश",
-    "अजमेर के चौहान",
-    "दिल्ली सल्तनत से संबंध",
-    "राजस्थान और मुगल",
-    "1857 की क्रांति",
-    "राजनीतिक चेतना",
-    "प्रजामंडल आंदोलन",
-    "किसान आंदोलन",
-    "जनजातीय आंदोलन",
-    "राजस्थान का एकीकरण",
-  ],
-  "Rajasthan Art & Culture": [
-    "लोक देवता एवं देवियाँ",
-    "राजस्थान के संत",
-    "मंदिर स्थापत्य",
-    "किले एवं महल",
-    "राजस्थानी चित्रकला शैलियाँ",
-    "मेले एवं त्यौहार",
-    "रीति-रिवाज",
-    "वेशभूषा",
-    "आभूषण",
-    "लोक संगीत",
-    "लोक नृत्य",
-    "भाषा",
-    "साहित्य",
-  ],
-  "Rajasthan Polity & Politics": [
-    "राज्यपाल – भूमिका एवं कार्य",
-    "मुख्यमंत्री एवं मंत्रिमंडल",
-    "राज्य सचिवालय",
-    "मुख्य सचिव",
-    "राजस्थान लोक सेवा आयोग",
-    "राज्य मानवाधिकार आयोग",
-    "पंचायती राज व्यवस्था",
-    "राजस्थान विधानसभा",
-  ],
-};
+// Local SUBJECTS_DATA removed in favor of imported version
 
 const formSchema = z.object({
   subject: z.string().min(1, "Select a subject"),
@@ -110,8 +53,20 @@ const questionSchema = z.object({
 });
 
 export default function AddQuestionPage() {
+  const router = useRouter();
+  const user = useAtomValue(userAtom);
+  const authInitialized = useAtomValue(authInitializedAtom);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState<Subject | "">("");
+
+  // Protect Route
+  useEffect(() => {
+    if (authInitialized) {
+      if (!user || user.role !== "admin") {
+        router.push("/");
+      }
+    }
+  }, [user, authInitialized, router]);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -122,6 +77,10 @@ export default function AddQuestionPage() {
       jsonContent: "",
     },
   });
+
+  if (!authInitialized || (user && user.role !== "admin")) {
+    return null; // Or a loading spinner
+  }
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsLoading(true);
@@ -137,6 +96,7 @@ export default function AddQuestionPage() {
         try {
           const parsed = questionSchema.parse(q);
           return { ...parsed, explanation: parsed.explanation || "" };
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
         } catch (e) {
           throw new Error(`Invalid format in question #${index + 1}`);
         }
@@ -165,6 +125,7 @@ export default function AddQuestionPage() {
         setName: "",
         jsonContent: "",
       });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
       console.error(error);
       showToast(error.message || "Invalid JSON content");

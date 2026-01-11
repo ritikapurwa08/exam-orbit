@@ -4,6 +4,7 @@ import "./globals.css";
 import { ResponsiveLayout } from "@/components/layout/ResponsiveLayout";
 import AuthWrapper from "@/components/auth/AuthWrapper";
 import { ThemeProvider } from "@/components/theme-provider";
+import { Toaster } from "sonner"; // Import Toaster directly from sonner for now if component missing
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -50,6 +51,7 @@ export default function RootLayout({
             >
               {children}
             </ThemeProvider>
+            <Toaster richColors position="top-center" closeButton />
           </ResponsiveLayout>
         </AuthWrapper>
       </body>

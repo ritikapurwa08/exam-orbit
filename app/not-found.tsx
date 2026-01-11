@@ -62,17 +62,17 @@ export default function NotFound() {
                 </div>
                 {/* Orbital rings decoration */}
                 <div className="absolute h-[40%] w-[120%] rotate-[-15deg] rounded-[100%] border border-white/10"></div>
-                <div className="absolute h-[35%] w-[110%] rotate-[10deg] rounded-[100%] border border-primary/20"></div>
+                <div className="absolute h-[35%] w-[110%] rotate-10 rounded-[100%] border border-primary/20"></div>
               </div>
             </motion.div>
 
             {/* Text Content */}
             <div className="flex flex-col items-center gap-4">
               <div className="space-y-1 text-center">
-                <h1 className="bg-gradient-to-b from-white to-white/60 bg-clip-text text-5xl font-bold tracking-tight text-transparent font-[family-name:var(--font-space-grotesk)]">
+                <h1 className="bg-linear-to-b from-white to-white/60 bg-clip-text text-5xl font-bold tracking-tight text-transparent font-(family-name:--font-space-grotesk)">
                   404
                 </h1>
-                <p className="text-2xl font-bold leading-tight tracking-tight text-white font-[family-name:var(--font-space-grotesk)]">
+                <p className="text-2xl font-bold leading-tight tracking-tight text-white font-(family-name:--font-space-grotesk)">
                   Lost in Orbit
                 </p>
               </div>

@@ -1,48 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { type Subject } from "@/types/quiz.types";
+import { type Subject, SUBJECTS_DATA } from "@/types/quiz.types";
 import { Icons } from "@/components/icons";
-import { IMAGES } from "@/lib/images";
-import { Button } from "@/components/ui/button";
-
-// Data derived from quiz.types.ts
-const SUBJECTS_DATA: Record<Subject, string[]> = {
-  "Rajasthan Geography": [
-    "भौतिक स्वरूप (Physical Features)",
-    "जलवायु और वर्षा (Climate & Rainfall)",
-    "नदियाँ और झीलें (Rivers & Lakes)",
-    "प्राकृतिक वनस्पति (Natural Vegetation)",
-    "कृषि एवं पशुपालन (Agriculture & Livestock)",
-    "खनिज एवं उद्योग (Minerals & Industries)",
-    "जनसंख्या एवं जनजातियाँ (Population & Tribes)",
-  ],
-  "Rajasthan History": [
-    "प्राचीन सभ्यताएं - कालीबंगा, आहड़ (Ancient Civilizations)",
-    "प्रमुख राजवंश - चौहान, मेवाड़, मुगल संबंध (Major Dynasties)",
-    "राजस्थान में 1857 की क्रांति (1857 Revolution)",
-    "किसान एवं जनजाति आंदोलन (Peasant & Tribal Movements)",
-    "प्रजामंडल आंदोलन (Prajamandal Movements)",
-    "राजस्थान का एकीकरण (Integration of Rajasthan)",
-  ],
-  "Rajasthan Art & Culture": [
-    "किले और महल (Forts & Palaces)",
-    "मंदिर और वास्तुकला (Temples & Architecture)",
-    "चित्रकला और हस्तशिल्प (Paintings & Handicrafts)",
-    "मेले और त्योहार (Fairs & Festivals)",
-    "लोक संगीत और नृत्य (Folk Music & Dance)",
-    "संत और लोक देवता (Saints & Lok Devtas)",
-    "वेशभूषा और आभूषण (Dresses & Ornaments)",
-  ],
-  "Rajasthan Polity & Politics": [
-    "राज्यपाल और मुख्यमंत्री (Governor & Chief Minister)",
-    "राज्य विधानसभा (State Legislative Assembly)",
-    "उच्च न्यायालय (High Court)",
-    "पंचायती राज व्यवस्था (Panchayati Raj System)",
-    "RPSC और राज्य आयोग (RPSC & State Commissions)",
-  ],
-};
+import { db, auth } from "@/lib/firebase";
+import { collection, query, where, getDocs } from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
+import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // Mapped styling for categories
 const CATEGORY_STYLES: Record<
@@ -75,21 +41,108 @@ export default function QuizSelectionPage() {
   const router = useRouter();
   const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
 
+  const [loading, setLoading] = useState(false);
+  const [topicStats, setTopicStats] = useState<
+    Record<string, { total: number; completed: number }>
+  >({});
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [user, setUser] = useState<any>(null);
+
   const handleBack = () => {
     setSelectedSubject(null);
   };
 
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => setUser(u));
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    async function fetchStats() {
+      if (!selectedSubject) return;
+      setLoading(true);
+      try {
+        // 1. Fetch all questions for this subject to count sets
+        const questionsQ = query(
+          collection(db, "questions"),
+          where("subject", "==", selectedSubject)
+        );
+        const questionsSnap = await getDocs(questionsQ);
+
+        const stats: Record<string, { total: number; completed: number }> = {};
+
+        // Initialize all topics with 0
+        SUBJECTS_DATA[selectedSubject].forEach((t) => {
+          stats[t] = { total: 0, completed: 0 };
+        });
+
+        const topicSetsMap: Record<string, Set<string>> = {};
+
+        questionsSnap.docs.forEach((doc) => {
+          const data = doc.data();
+          const t = data.topic;
+          const s = data.set || "Default Set";
+
+          if (t && stats[t]) {
+            if (!topicSetsMap[t]) topicSetsMap[t] = new Set();
+            topicSetsMap[t].add(s);
+          }
+        });
+
+        // Update totals
+        Object.entries(topicSetsMap).forEach(([t, sets]) => {
+          if (stats[t]) stats[t].total = sets.size;
+        });
+
+        // 2. Fetch User History
+        if (user) {
+          const historyQ = query(
+            collection(db, "users", user.uid, "history"),
+            where("subject", "==", selectedSubject)
+          );
+          const historySnap = await getDocs(historyQ);
+
+          const completedMap: Record<string, Set<string>> = {};
+          historySnap.docs.forEach((doc) => {
+            const data = doc.data();
+            const t = data.topic;
+            const s = data.set;
+            if (t && s && stats[t]) {
+              if (!completedMap[t]) completedMap[t] = new Set();
+              completedMap[t].add(s);
+            }
+          });
+
+          Object.entries(completedMap).forEach(([t, sets]) => {
+            if (stats[t]) stats[t].completed = sets.size;
+          });
+        }
+
+        setTopicStats(stats);
+      } catch (e) {
+        console.error("Failed to fetch stats", e);
+        toast.error("Could not load topic statistics");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    if (selectedSubject) {
+      fetchStats();
+    }
+  }, [selectedSubject, user]);
+
   return (
-    <div className="flex flex-col min-h-screen bg-background-light dark:bg-background-dark pb-24">
+    <div className="flex flex-col min-h-screen bg-slate-50 dark:bg-black pb-24">
       {/* Header */}
-      <header className="sticky top-0 z-50 bg-background-light/80 dark:bg-background-dark/80 backdrop-blur-md p-4 flex items-center gap-4 border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-50 bg-white/80 dark:bg-black/80 backdrop-blur-md p-4 flex items-center gap-4 border-b border-slate-200 dark:border-slate-800">
         <button
           onClick={() => (selectedSubject ? handleBack() : router.back())}
           className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <Icons.ArrowLeft className="w-6 h-6 text-slate-900 dark:text-white" />
         </button>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-white flex-1">
+        <h1 className="text-xl font-bold text-slate-900 dark:text-white flex-1 truncate">
           {selectedSubject ? selectedSubject : "Study & Practice"}
         </h1>
       </header>
@@ -103,7 +156,7 @@ export default function QuizSelectionPage() {
               <input
                 type="text"
                 placeholder="Search subjects or topics..."
-                className="w-full h-12 pl-12 pr-4 rounded-xl bg-slate-100 dark:bg-surface-dark border-none outline-none focus:ring-2 focus:ring-primary/50 text-slate-900 dark:text-white placeholder:text-slate-500"
+                className="w-full h-12 pl-12 pr-4 rounded-xl bg-slate-100 dark:bg-slate-900 border-none outline-none focus:ring-2 focus:ring-primary/50 text-slate-900 dark:text-white placeholder:text-slate-500"
               />
             </div>
 
@@ -121,7 +174,7 @@ export default function QuizSelectionPage() {
                   <div
                     key={subject}
                     onClick={() => setSelectedSubject(subject)}
-                    className={`relative p-4 rounded-2xl bg-gradient-to-br ${style.gradient} border border-slate-200 dark:border-slate-800 cursor-pointer overflow-hidden group active:scale-[0.98] transition-all`}
+                    className={`relative p-4 rounded-2xl bg-linear-to-br ${style.gradient} border border-slate-200 dark:border-slate-800 cursor-pointer overflow-hidden group active:scale-[0.98] transition-all`}
                   >
                     <div className="flex items-center gap-4 z-10 relative">
                       <div
@@ -134,7 +187,7 @@ export default function QuizSelectionPage() {
                           {subject}
                         </h3>
                         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                          {SUBJECTS_DATA[subject].length} Topics • 100+ Qs
+                          {SUBJECTS_DATA[subject].length} Topics
                         </p>
                       </div>
                       <div className="size-8 rounded-full bg-white/50 dark:bg-black/20 flex items-center justify-center">
@@ -159,30 +212,98 @@ export default function QuizSelectionPage() {
               </p>
             </div>
 
-            <div className="space-y-3">
-              {SUBJECTS_DATA[selectedSubject].map((topic, index) => (
-                <div
-                  key={index}
-                  onClick={() => {
-                    // Navigate to quiz start logic (which will be active quiz page)
-                    router.push(
-                      `/quiz/${encodeURIComponent(
-                        selectedSubject
-                      )}/${encodeURIComponent(topic)}`
-                    );
-                  }}
-                  className="flex items-center justify-between p-4 rounded-xl dark:bg-surface-dark border border-slate-200 dark:border-slate-800 cursor-pointer active:scale-[0.99] hover:border-primary/50 transition-all"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="size-2 rounded-full bg-primary/80" />
-                    <span className="font-medium text-slate-900 dark:text-white">
-                      {topic}
-                    </span>
-                  </div>
-                  <Icons.Play className="w-5 h-5 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
-                </div>
-              ))}
-            </div>
+            {loading ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-20 w-full rounded-xl" />
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {SUBJECTS_DATA[selectedSubject].map((topic, index) => {
+                  const stats = topicStats[topic] || { total: 0, completed: 0 };
+                  const isAvailable = stats.total > 0;
+                  const isCompleted =
+                    isAvailable && stats.completed >= stats.total;
+
+                  return (
+                    <div
+                      key={index}
+                      onClick={() => {
+                        if (!isAvailable) {
+                          toast.info(
+                            "No quizzes available for this topic yet. Check back soon!"
+                          );
+                          return;
+                        }
+                        router.push(
+                          `/quiz/${encodeURIComponent(
+                            selectedSubject
+                          )}/${encodeURIComponent(topic)}`
+                        );
+                      }}
+                      className={`group relative p-4 rounded-xl border transition-all active:scale-[0.99]
+                            ${
+                              isAvailable
+                                ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-primary/50 cursor-pointer"
+                                : "bg-slate-50/50 dark:bg-slate-900/40 border-slate-100 dark:border-slate-800 opacity-60 cursor-not-allowed"
+                            }
+                        `}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-4">
+                          <div
+                            className={`size-10 rounded-full flex items-center justify-center
+                                    ${
+                                      isAvailable
+                                        ? "bg-primary/10 text-primary"
+                                        : "bg-slate-100 dark:bg-slate-800 text-slate-400"
+                                    }`}
+                          >
+                            {isCompleted ? (
+                              <Icons.Check className="w-5 h-5" />
+                            ) : (
+                              <Icons.Zap className="w-5 h-5" />
+                            )}
+                          </div>
+                          <div>
+                            <h3
+                              className={`font-medium ${
+                                isAvailable
+                                  ? "text-slate-900 dark:text-white"
+                                  : "text-teal-100  dark:text-teal-100"
+                              }`}
+                            >
+                              {topic}
+                            </h3>
+                            <div className="flex items-center gap-2 mt-1">
+                              <span
+                                className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                  isAvailable
+                                    ? "bg-blue-100  text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                                    : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                                }`}
+                              >
+                                {stats.total} Sets
+                              </span>
+                              {isAvailable && stats.completed > 0 && (
+                                <span className="text-xs text-green-600 dark:text-green-400 font-medium">
+                                  • {stats.completed} Completed
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {isAvailable && (
+                          <Icons.ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-primary transition-colors" />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </main>

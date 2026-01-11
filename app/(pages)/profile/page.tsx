@@ -8,10 +8,16 @@ import { doc, getDoc } from "firebase/firestore";
 
 import { Icons } from "@/components/icons";
 import { IMAGES } from "@/lib/images";
-import { AvatarDialog } from "@/components/profile/AvatarDialog";
-import { toast } from "sonner";
+import { ProfileEditDialog } from "@/components/profile/ProfileEditDialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LockIcon, MoonIcon, ShieldCheck, BarChart3 } from "lucide-react";
+import {
+  LockIcon,
+  MoonIcon,
+  ShieldCheck,
+  BarChart3,
+  History,
+  BookOpen,
+} from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 
 export default function ProfilePage() {
@@ -20,14 +26,37 @@ export default function ProfilePage() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
 
   // Profile Data
   const [displayName, setDisplayName] = useState("");
   const [photoURL, setPhotoURL] = useState("");
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [stats, setStats] = useState({
     joined: "Jan 2026",
     totalTests: 54,
   });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fetchUserData = async (u: any) => {
+    try {
+      const userDoc = await getDoc(doc(db, "users", u.uid));
+      let userData = { ...u };
+
+      if (userDoc.exists()) {
+        const data = userDoc.data();
+        userData = { ...userData, ...data };
+        if (data?.isAdmin) setIsAdmin(true);
+      }
+
+      setUser(userData);
+      setDisplayName(userData.displayName || "Student Name");
+      setPhotoURL(userData.photoURL || IMAGES.USER_AVATAR);
+      return userData;
+    } catch (error) {
+      console.error("Error fetching user data:", error);
+    }
+  };
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
@@ -35,25 +64,18 @@ export default function ProfilePage() {
         router.push("/login");
         return;
       }
-      setUser(u);
-      setDisplayName(u.displayName || "Student Name");
-      setPhotoURL(u.photoURL || IMAGES.USER_AVATAR);
 
-      // Check Admin Status
-      try {
-        const userDoc = await getDoc(doc(db, "users", u.uid));
-        if (userDoc.exists() && userDoc.data()?.isAdmin) {
-          setIsAdmin(true);
-        }
-      } catch (error) {
-        console.error("Error fetching user data:", error);
-      }
-
-      // Fetch additional stats if needed
+      await fetchUserData(u);
       setLoading(false);
     });
     return () => unsub();
   }, [router]);
+
+  const handleProfileUpdate = async () => {
+    if (auth.currentUser) {
+      await fetchUserData(auth.currentUser);
+    }
+  };
 
   const handleLogout = async () => {
     await signOut(auth);
@@ -95,7 +117,7 @@ export default function ProfilePage() {
         <section className="flex flex-col items-center">
           <div className="relative mb-4">
             {/* Avatar Ring */}
-            <div className="size-32 rounded-full p-1 bg-gradient-to-b from-[#bfa268] to-[#1a1a1a] shadow-xl">
+            <div className="size-32 rounded-full p-1 bg-linear-to-b from-[#bfa268] to-[#1a1a1a] shadow-xl">
               <div
                 className="size-full rounded-full bg-cover bg-center border-4 border-black"
                 style={{
@@ -106,7 +128,10 @@ export default function ProfilePage() {
             </div>
 
             {/* Edit Button */}
-            <button className="absolute bottom-0 right-1 size-9 rounded-full bg-indigo-600 border-4 border-black flex items-center justify-center text-white shadow-lg active:scale-95 transition-transform">
+            <button
+              onClick={() => setIsEditOpen(true)}
+              className="absolute bottom-0 right-1 size-9 rounded-full bg-indigo-600 border-4 border-black flex items-center justify-center text-white shadow-lg active:scale-95 transition-transform"
+            >
               <Icons.Edit className="w-4 h-4" />
             </button>
           </div>
@@ -114,10 +139,25 @@ export default function ProfilePage() {
           <h1 className="text-2xl font-bold text-white mb-1 tracking-tight">
             {displayName}
           </h1>
+          <p className="text-sm text-slate-400 mb-2">{user?.email}</p>
+
+          {user?.bio && (
+            <p className="text-sm text-slate-300 max-w-xs text-center mb-3 line-clamp-3">
+              {user.bio}
+            </p>
+          )}
+
           <span className="text-indigo-400 font-bold text-xs uppercase tracking-widest bg-indigo-500/10 px-3 py-1 rounded-full border border-indigo-500/20">
             Scholar
           </span>
         </section>
+
+        <ProfileEditDialog
+          user={user}
+          open={isEditOpen}
+          onOpenChange={setIsEditOpen}
+          onUpdate={handleProfileUpdate}
+        />
 
         {/* Stats Grid */}
         <section className="grid grid-cols-2 gap-3">
@@ -164,6 +204,20 @@ export default function ProfilePage() {
               <Icons.ChevronRight className="w-5 h-5 text-slate-600" />
             </div>
 
+            {/* Vocabulary */}
+            <div
+              onClick={() => router.push("/learn/words")}
+              className="p-4 flex items-center justify-between active:bg-white/5 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3">
+                <div className="size-10 rounded-full bg-pink-500/20 flex items-center justify-center text-pink-500">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <span className="font-bold text-sm text-white">Vocabulary</span>
+              </div>
+              <Icons.ChevronRight className="w-5 h-5 text-slate-600" />
+            </div>
+
             {/* Statistics */}
             <div
               onClick={() => router.push("/statistics")}
@@ -174,6 +228,20 @@ export default function ProfilePage() {
                   <BarChart3 className="w-5 h-5" />
                 </div>
                 <span className="font-bold text-sm text-white">Statistics</span>
+              </div>
+              <Icons.ChevronRight className="w-5 h-5 text-slate-600" />
+            </div>
+
+            {/* History */}
+            <div
+              onClick={() => router.push("/history")}
+              className="p-4 flex items-center justify-between active:bg-white/5 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3">
+                <div className="size-10 rounded-full bg-orange-500/20 flex items-center justify-center text-orange-500">
+                  <History className="w-5 h-5" />
+                </div>
+                <span className="font-bold text-sm text-white">History</span>
               </div>
               <Icons.ChevronRight className="w-5 h-5 text-slate-600" />
             </div>

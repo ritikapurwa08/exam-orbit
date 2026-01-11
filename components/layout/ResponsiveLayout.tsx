@@ -85,7 +85,7 @@ export function ResponsiveLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* MOBILE BOTTOM NAV - Hidden on Desktop */}
-      <nav className="md:hidden fixed bottom-4 left-4 right-4 bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-2xl p-2 flex items-center justify-around shadow-2xl z-50 max-w-[calc(100vw-2rem)] mx-auto">
+      <nav className="md:hidden fixed bottom-0  left-4 right-4 bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-2xl p-2 flex items-center justify-around shadow-2xl z-50 max-w-[calc(100vw-2rem)] mx-auto">
         <div className="flex justify-between items-center w-full">
           {NAV_ITEMS.map((item) => {
             const isActive = pathname === item.path;

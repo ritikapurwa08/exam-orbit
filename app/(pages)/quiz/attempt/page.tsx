@@ -134,22 +134,75 @@ function QuizAttemptContent() {
     });
 
     // Save to History API (TODO)
+    // Save to Firestore with Batch Updates for Leaderboards
     try {
-      const payload = {
+      const now = new Date();
+      const dateStr = now.toISOString().split("T")[0]; // YYYY-MM-DD
+      const monthStr = dateStr.slice(0, 7); // YYYY-MM
+
+      // Calculate Week Number (Simple ISOish approach)
+      const d = new Date(
+        Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+      );
+      const dayNum = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+      const weekNo = Math.ceil(
+        ((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7
+      );
+      const weekStr = `${d.getUTCFullYear()}-W${weekNo}`;
+
+      const { writeBatch, doc, increment } = await import("firebase/firestore");
+
+      const batch = writeBatch(db);
+
+      // 1. Save to History
+      const historyRef = doc(collection(db, "users", user.uid, "history"));
+      batch.set(historyRef, {
         subject,
         topic,
         set,
         score,
         totalQuestions: questions.length,
-        answers,
-        completedAt: new Date().toISOString(),
+        answers, // Consider if we really need to save all answers here
+        completedAt: now.toISOString(),
+      });
+
+      // 2. Update User Total XP
+      const userRef = doc(db, "users", user.uid);
+      const xpEarned = score * 10; // 10 XP per correct answer
+      batch.set(userRef, { xp: increment(xpEarned) }, { merge: true });
+
+      // Helper for Leaderboard Updates
+      const updateLeaderboard = (period: string, periodId: string) => {
+        const lbRef = doc(
+          db,
+          "leaderboards",
+          `${period}_${periodId}`,
+          "scores",
+          user.uid
+        );
+        batch.set(
+          lbRef,
+          {
+            xp: increment(xpEarned),
+            user: {
+              displayName: user.displayName || "Anonymous",
+              photoURL: user.photoURL || null,
+              uid: user.uid,
+            },
+            updatedAt: now.toISOString(),
+          },
+          { merge: true }
+        );
       };
 
-      await fetch("/api/history", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, userId: user?.uid }),
-      });
+      // 3. Update Time-based Buckets
+      updateLeaderboard("daily", dateStr);
+      updateLeaderboard("weekly", weekStr);
+      updateLeaderboard("monthly", monthStr);
+
+      await batch.commit();
 
       // Navigate to Review
       // We'll store the results in localStorage for the review page to pick up easily without re-fetching
@@ -161,6 +214,7 @@ function QuizAttemptContent() {
           score,
           totalQuestions: questions.length,
           timeTaken: 600 - timeLeft,
+          xpEarned,
         })
       );
 
@@ -168,6 +222,7 @@ function QuizAttemptContent() {
     } catch (e) {
       console.error("Save error", e);
       toast.error("Error saving result, but showing review anyway.");
+      // Fallback storage even if firestore fails
       localStorage.setItem(
         "lastQuizResult",
         JSON.stringify({
