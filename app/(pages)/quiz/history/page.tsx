@@ -78,28 +78,7 @@ export default function HistoryPage() {
   const subjects = ["All", ...new Set(history.map((h) => h.subject))];
 
   const handleReview = (item: HistoryItem) => {
-    // Pass data to review page via localStorage to avoid URL limits
-    localStorage.setItem(
-      "lastQuizResult",
-      JSON.stringify({
-        questions: [], // We might not have full questions here, this is a limitation.
-        // To fix, we'd need to fetch them again or store them in history (heavy).
-        // For now, Review might break if it expects 'questions' for text.
-        // Let's rely on Review handling missing text gracefully or re-fetching if we want to be fancy.
-        // Actually, the current Review page *needs* questions to display text.
-        // Short term fix: Just show Score summary in Review if questions missing?
-        // Or just don't support detailed review for history items yet without re-fetching.
-        answers: item.answers,
-        score: item.score,
-        totalQuestions: item.totalQuestions,
-        subject: item.subject,
-        topic: item.topic,
-      })
-    );
-    // Ideally we should warn the user detailed review might be limited
-    toast.info(
-      "Detailed question review not available for history items (yet)."
-    );
+    router.push(`/quiz/review/${item.id}`);
   };
 
   if (loading)
@@ -209,7 +188,17 @@ export default function HistoryPage() {
                     >
                       {item.score}/{item.totalQuestions}
                     </div>
-                    <div className="text-xs text-muted-foreground">Score</div>
+                    <div className="text-xs text-muted-foreground mb-2">
+                      Score
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs"
+                      onClick={() => handleReview(item)}
+                    >
+                      Review
+                    </Button>
                   </div>
                 </div>
               </CardHeader>
